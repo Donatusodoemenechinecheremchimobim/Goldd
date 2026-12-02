@@ -307,10 +307,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenBooking })
                     />
                   </div>
                 )}
-                <div className="flex items-center justify-between">
-                  <span className="w-8 h-8 rounded-xl bg-[#FAF6EA] border border-[#D4AF37]/40 flex items-center justify-center text-[#9E7206] text-xs font-bold">
-                    {c.name.charAt(0)}
-                  </span>
+                <div className="flex items-center justify-end">
                   <span className="text-[11px] text-[#78716C] group-hover:text-[#9E7206] transition-colors flex items-center gap-1 font-medium">
                     <span>Individual Page</span>
                     <ArrowRight className="w-3 h-3 group-hover:translate-x-1 transition-transform" />
