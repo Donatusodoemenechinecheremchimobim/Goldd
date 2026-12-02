@@ -3459,7 +3459,7 @@ async function startServer() {
     if (provider === 'google') {
       const { clientId, clientSecret } = getGoogleOAuthCreds();
       if (!clientId || !clientSecret) {
-        return { ok: false, error: 'Google sign-in is not configured on the server yet.' };
+        return { ok: false, error: 'Google sign-in is temporarily unavailable. Please use another option or sign in with your email.' };
       }
       const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
       url.searchParams.set('client_id', clientId);
@@ -3474,7 +3474,7 @@ async function startServer() {
     if (provider === 'yahoo') {
       const { clientId, clientSecret } = getYahooOAuthCreds();
       if (!clientId || !clientSecret) {
-        return { ok: false, error: 'Yahoo sign-in is not configured on the server yet.' };
+        return { ok: false, error: 'Yahoo sign-in is temporarily unavailable. Please use another option or sign in with your email.' };
       }
       const url = new URL('https://api.login.yahoo.com/oauth2/request_auth');
       url.searchParams.set('client_id', clientId);
@@ -3489,7 +3489,7 @@ async function startServer() {
     if (provider === 'microsoft') {
       const { clientId, clientSecret } = getMicrosoftOAuthCreds();
       if (!clientId || !clientSecret) {
-        return { ok: false, error: 'Microsoft / Outlook sign-in is not configured on the server yet.' };
+        return { ok: false, error: 'Outlook sign-in is temporarily unavailable. Please use another option or sign in with your email.' };
       }
       const url = new URL('https://login.microsoftonline.com/common/oauth2/v2.0/authorize');
       url.searchParams.set('client_id', clientId);
@@ -3504,7 +3504,7 @@ async function startServer() {
     if (provider === 'x') {
       const { clientId, clientSecret } = getXOAuthCreds();
       if (!clientId || !clientSecret) {
-        return { ok: false, error: 'X sign-in is not configured on the server yet.' };
+        return { ok: false, error: 'X sign-in is temporarily unavailable. Please use another option or sign in with your email.' };
       }
       const codeVerifier = crypto
         .createHmac('sha256', RESET_HMAC_SECRET)
@@ -3533,7 +3533,7 @@ async function startServer() {
     if (provider === 'facebook') {
       const { clientId, clientSecret } = getFacebookOAuthCreds();
       if (!clientId || !clientSecret) {
-        return { ok: false, error: 'Facebook sign-in is not configured on the server yet.' };
+        return { ok: false, error: 'Facebook sign-in is temporarily unavailable. Please use another option or sign in with your email.' };
       }
       const url = new URL('https://www.facebook.com/v21.0/dialog/oauth');
       url.searchParams.set('client_id', clientId);
@@ -3929,7 +3929,7 @@ async function startServer() {
 
       sendCallbackResult({
         ok: false,
-        error: `Unable to complete ${provider.toUpperCase()} sign-in. Please verify your provider callback URL and credentials.`,
+        error: 'Unable to complete sign-in right now. Please try again or sign in with your email below.',
       });
     }
   );

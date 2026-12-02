@@ -140,6 +140,9 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({
   const [oauthLoadingProvider, setOauthLoadingProvider] = useState<
     'google' | 'yahoo' | 'microsoft' | 'twitter' | 'facebook' | 'magic' | null
   >(null);
+  const [enabledOAuthProviders, setEnabledOAuthProviders] = useState<Record<string, boolean> | null>(
+    null
+  );
   const [selectedEmailProvider, setSelectedEmailProvider] = useState<
     'google' | 'yahoo' | 'microsoft' | 'twitter' | 'facebook' | null
   >(null);
@@ -318,6 +321,14 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({
   // Handle incoming Firebase or Clinic SMTP Email Action Links (?mode=verifyEmail or ?mode=resetPassword)
   useEffect(() => {
     fetchProviderUnavailableDates().then((list) => setUnavailableDates(list));
+    fetch('/api/standalone/oauth/config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.ok && data?.providers) {
+          setEnabledOAuthProviders(data.providers as Record<string, boolean>);
+        }
+      })
+      .catch(() => {});
     const params = new URLSearchParams(window.location.search);
     const modeParam = params.get('mode');
     const oobParam = params.get('oobCode');
@@ -942,15 +953,15 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({
     const code = (err as { code?: string })?.code || '';
     const rawMsg = err instanceof Error ? err.message : String(err);
     if (code === 'auth/internal-error' || rawMsg.includes('auth/internal-error')) {
-      return `SMTP Mail Server Connection Error (auth/internal-error): Firebase could not send the ${actionLabel} email using the Custom SMTP settings in Firebase Console (Authentication → Templates → SMTP settings). To fix this immediately: go to Firebase Console → Authentication → Templates → SMTP settings and either switch Port to 587 with STARTTLS (or verify your Northwest SMTP host/password), or toggle Custom SMTP OFF so Firebase sends the email immediately.`;
+      return `We could not send the ${actionLabel} email right now. Please try again in a moment or contact our office at (432) 300-6667.`;
     }
     if (code === 'auth/too-many-requests') {
       return `An email was just sent recently. Please wait 60 seconds before requesting another ${actionLabel} email, and check your Spam/Promotions folder.`;
     }
     if (code === 'auth/user-not-found') {
-      return 'This email address is not linked to any account in our database.';
+      return 'This email address is not linked to any account yet.';
     }
-    return rawMsg || `Could not send ${actionLabel} email.`;
+    return `Could not send the ${actionLabel} email right now. Please try again shortly.`;
   };
 
   // Guaranteed Firebase verification email helper (returns diagnostic error string if SMTP fails)
@@ -1686,7 +1697,7 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({
 
       if (!isEnabled) {
         setAuthError(
-          `${providerLabel} 1-click sign-in is not yet activated on the server. Add its Client ID & Client Secret in your server .env file and restart PM2.`
+          `${providerLabel} sign-in is temporarily unavailable. Please use another sign-in option or your email below.`
         );
         return;
       }
@@ -1697,7 +1708,9 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({
         );
         const urlData = (await urlRes.json()) as { ok?: boolean; url?: string; error?: string };
         if (!urlRes.ok || !urlData.url) {
-          setAuthError(urlData.error || `Unable to start ${providerLabel} sign-in.`);
+          setAuthError(
+            `${providerLabel} sign-in is temporarily unavailable. Please try another option or sign in with your email.`
+          );
           return;
         }
         const popup = window.open(
@@ -2998,13 +3011,15 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div className="space-y-1.5">
                   <p>{authError}</p>
-                  <button
-                    type="button"
-                    onClick={handleForgotPassword}
-                    className="font-bold text-[#9E7206] underline cursor-pointer"
-                  >
-                    Reset Password
-                  </button>
+                  {/password|credential|account|locked/i.test(authError) && (
+                    <button
+                      type="button"
+                      onClick={handleForgotPassword}
+                      className="font-bold text-[#9E7206] underline cursor-pointer"
+                    >
+                      Reset Password
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -3016,104 +3031,126 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({
               </div>
             )}
 
-            {/* Symbol-Only Sign-In Icons */}
-            <div className="flex items-center justify-center gap-3">
-              {/* Google Symbol */}
-              <button
-                type="button"
-                onClick={() => handleOAuthSignIn('google')}
-                disabled={oauthLoadingProvider !== null}
-                aria-label="Continue with Google"
-                title="Google"
-                className="w-12 h-12 rounded-2xl bg-white hover:bg-stone-50 flex items-center justify-center border border-stone-300 hover:border-[#D4AF37] transition-all cursor-pointer shadow-xs disabled:opacity-60"
-              >
-                <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="#4285F4"
-                    d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-                  />
-                </svg>
-              </button>
+            {/* Symbol-Only Sign-In Icons (only displays active configured providers so visitors never hit unavailable buttons) */}
+            {(enabledOAuthProviders === null ||
+              enabledOAuthProviders.google ||
+              enabledOAuthProviders.x ||
+              enabledOAuthProviders.twitter ||
+              enabledOAuthProviders.facebook ||
+              enabledOAuthProviders.yahoo ||
+              enabledOAuthProviders.microsoft) && (
+              <>
+                <div className="flex items-center justify-center gap-3">
+                  {/* Google Symbol */}
+                  {(enabledOAuthProviders === null || enabledOAuthProviders.google) && (
+                    <button
+                      type="button"
+                      onClick={() => handleOAuthSignIn('google')}
+                      disabled={oauthLoadingProvider !== null}
+                      aria-label="Continue with Google"
+                      title="Google"
+                      className="w-12 h-12 rounded-2xl bg-white hover:bg-stone-50 flex items-center justify-center border border-stone-300 hover:border-[#D4AF37] transition-all cursor-pointer shadow-xs disabled:opacity-60"
+                    >
+                      <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          fill="#4285F4"
+                          d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                        />
+                        <path
+                          fill="#34A853"
+                          d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                        />
+                        <path
+                          fill="#FBBC05"
+                          d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+                        />
+                        <path
+                          fill="#EA4335"
+                          d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                        />
+                      </svg>
+                    </button>
+                  )}
 
-              {/* X Symbol */}
-              <button
-                type="button"
-                onClick={() => handleOAuthSignIn('twitter')}
-                disabled={oauthLoadingProvider !== null}
-                aria-label="Continue with X"
-                title="X"
-                className="w-12 h-12 rounded-2xl bg-black hover:bg-stone-900 text-white flex items-center justify-center border border-black transition-all cursor-pointer shadow-xs disabled:opacity-60"
-              >
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                </svg>
-              </button>
+                  {/* X Symbol */}
+                  {(enabledOAuthProviders === null ||
+                    enabledOAuthProviders.x ||
+                    enabledOAuthProviders.twitter) && (
+                    <button
+                      type="button"
+                      onClick={() => handleOAuthSignIn('twitter')}
+                      disabled={oauthLoadingProvider !== null}
+                      aria-label="Continue with X"
+                      title="X"
+                      className="w-12 h-12 rounded-2xl bg-black hover:bg-stone-900 text-white flex items-center justify-center border border-black transition-all cursor-pointer shadow-xs disabled:opacity-60"
+                    >
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                      </svg>
+                    </button>
+                  )}
 
-              {/* Facebook Symbol */}
-              <button
-                type="button"
-                onClick={() => handleOAuthSignIn('facebook')}
-                disabled={oauthLoadingProvider !== null}
-                aria-label="Continue with Facebook"
-                title="Facebook"
-                className="w-12 h-12 rounded-2xl bg-[#1877F2] hover:bg-[#1464cc] text-white flex items-center justify-center border border-[#1877F2] transition-all cursor-pointer shadow-xs disabled:opacity-60"
-              >
-                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-                </svg>
-              </button>
+                  {/* Facebook Symbol */}
+                  {(enabledOAuthProviders === null || enabledOAuthProviders.facebook) && (
+                    <button
+                      type="button"
+                      onClick={() => handleOAuthSignIn('facebook')}
+                      disabled={oauthLoadingProvider !== null}
+                      aria-label="Continue with Facebook"
+                      title="Facebook"
+                      className="w-12 h-12 rounded-2xl bg-[#1877F2] hover:bg-[#1464cc] text-white flex items-center justify-center border border-[#1877F2] transition-all cursor-pointer shadow-xs disabled:opacity-60"
+                    >
+                      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+                      </svg>
+                    </button>
+                  )}
 
-              {/* Yahoo Symbol */}
-              <button
-                type="button"
-                onClick={() => handleOAuthSignIn('yahoo')}
-                disabled={oauthLoadingProvider !== null}
-                aria-label="Continue with Yahoo"
-                title="Yahoo"
-                className="w-12 h-12 rounded-2xl bg-[#6001D2] hover:bg-[#5001b0] text-white flex items-center justify-center border border-[#6001D2] transition-all cursor-pointer shadow-xs disabled:opacity-60"
-              >
-                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <path d="M12.92 15.04L17.58 4h-3.41l-2.85 7.22L8.45 4H4.83l4.79 11.04v5.96h3.3v-5.96zm5.79-2.87l1.46-8.17h-3.32l-.91 8.17h2.77zm-.31 5.83a1.88 1.88 0 100-3.76 1.88 1.88 0 000 3.76z" />
-                </svg>
-              </button>
+                  {/* Yahoo Symbol */}
+                  {(enabledOAuthProviders === null || enabledOAuthProviders.yahoo) && (
+                    <button
+                      type="button"
+                      onClick={() => handleOAuthSignIn('yahoo')}
+                      disabled={oauthLoadingProvider !== null}
+                      aria-label="Continue with Yahoo"
+                      title="Yahoo"
+                      className="w-12 h-12 rounded-2xl bg-[#6001D2] hover:bg-[#5001b0] text-white flex items-center justify-center border border-[#6001D2] transition-all cursor-pointer shadow-xs disabled:opacity-60"
+                    >
+                      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12.92 15.04L17.58 4h-3.41l-2.85 7.22L8.45 4H4.83l4.79 11.04v5.96h3.3v-5.96zm5.79-2.87l1.46-8.17h-3.32l-.91 8.17h2.77zm-.31 5.83a1.88 1.88 0 100-3.76 1.88 1.88 0 000 3.76z" />
+                      </svg>
+                    </button>
+                  )}
 
-              {/* Outlook / Microsoft Symbol */}
-              <button
-                type="button"
-                onClick={() => handleOAuthSignIn('microsoft')}
-                disabled={oauthLoadingProvider !== null}
-                aria-label="Continue with Outlook"
-                title="Outlook"
-                className="w-12 h-12 rounded-2xl bg-white hover:bg-stone-50 flex items-center justify-center border border-stone-300 hover:border-[#0078D4] transition-all cursor-pointer shadow-xs disabled:opacity-60"
-              >
-                <svg className="w-5 h-5" viewBox="0 0 23 23" aria-hidden="true">
-                  <path fill="#f25022" d="M1 1h10v10H1z" />
-                  <path fill="#7fba00" d="M12 1h10v10H12z" />
-                  <path fill="#00a4ef" d="M1 12h10v10H1z" />
-                  <path fill="#ffb900" d="M12 12h10v10H12z" />
-                </svg>
-              </button>
-            </div>
+                  {/* Outlook / Microsoft Symbol */}
+                  {(enabledOAuthProviders === null || enabledOAuthProviders.microsoft) && (
+                    <button
+                      type="button"
+                      onClick={() => handleOAuthSignIn('microsoft')}
+                      disabled={oauthLoadingProvider !== null}
+                      aria-label="Continue with Outlook"
+                      title="Outlook"
+                      className="w-12 h-12 rounded-2xl bg-white hover:bg-stone-50 flex items-center justify-center border border-stone-300 hover:border-[#0078D4] transition-all cursor-pointer shadow-xs disabled:opacity-60"
+                    >
+                      <svg className="w-5 h-5" viewBox="0 0 23 23" aria-hidden="true">
+                        <path fill="#f25022" d="M1 1h10v10H1z" />
+                        <path fill="#7fba00" d="M12 1h10v10H12z" />
+                        <path fill="#00a4ef" d="M1 12h10v10H1z" />
+                        <path fill="#ffb900" d="M12 12h10v10H12z" />
+                      </svg>
+                    </button>
+                  )}
+                </div>
 
-            <div className="relative flex items-center">
-              <div className="grow border-t border-stone-200" />
-              <span className="shrink mx-3 text-[11px] uppercase tracking-wider text-stone-400">
-                Or
-              </span>
-              <div className="grow border-t border-stone-200" />
-            </div>
+                <div className="relative flex items-center">
+                  <div className="grow border-t border-stone-200" />
+                  <span className="shrink mx-3 text-[11px] uppercase tracking-wider text-stone-400">
+                    Or
+                  </span>
+                  <div className="grow border-t border-stone-200" />
+                </div>
+              </>
+            )}
 
             <form onSubmit={handleEmailAuth} className="space-y-4">
               {/* Hidden Bot Honeypot Field (Anti-Bot Protection) */}
