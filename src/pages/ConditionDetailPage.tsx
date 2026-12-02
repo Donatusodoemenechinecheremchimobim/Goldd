@@ -361,7 +361,7 @@ export const ConditionDetailPage: React.FC<ConditionDetailPageProps> = ({
                 Psychiatric services for children and adolescents, along with convenient telehealth options from the comfort of home.
               </p>
               <p className="text-xs sm:text-sm text-[#57534E] leading-relaxed pt-1 border-t border-[#D4AF37]/25">
-                <strong className="font-semibold text-[#1C1917]">Please Note:</strong> Golden Mind Psychiatry PLLC currently offers <strong className="font-semibold text-[#1C1917]">100% telehealth care only</strong> (no in-person visits at this time). Telehealth is for <strong className="font-semibold text-[#1C1917]">everyone—adults, teens, and children</strong> across Texas.
+                <strong className="font-semibold text-[#1C1917]">Please Note:</strong> Golden Mind Psychiatry PLLC operates <strong className="font-semibold text-[#1C1917]">100% online via telehealth</strong> — there are no in-person medical visits; everything is completed online for <strong className="font-semibold text-[#1C1917]">adults, teens, and children</strong> across Texas.
               </p>
             </div>
           </div>

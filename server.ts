@@ -1443,7 +1443,9 @@ async function startServer() {
     res.removeHeader('X-Powered-By');
     res.setHeader('Server', 'Protected');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    if (process.env.NODE_ENV === 'production') {
+      res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    }
     res.setHeader('X-XSS-Protection', '1; mode=block');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader(
@@ -1456,7 +1458,7 @@ async function startServer() {
     );
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://*.firebaseapp.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: data: blob:; connect-src 'self' https: wss:; frame-ancestors 'self' https://*.google.com https://*.run.app; object-src 'none'; base-uri 'self';"
+      "default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://*.firebaseapp.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://api.fontshare.com; font-src 'self' https://fonts.gstatic.com https://cdn.fontshare.com data:; img-src 'self' https: data: blob:; connect-src 'self' https: wss:; frame-ancestors 'self' https://*.google.com https://*.googleusercontent.com https://*.run.app; object-src 'none'; base-uri 'self';"
     );
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
 
@@ -3352,96 +3354,158 @@ async function startServer() {
     return true;
   };
 
-  const getXClientId = () =>
-    String(
-      process.env.X_CLIENT_ID ||
-        process.env.TWITTER_CLIENT_ID ||
-        'RmdCTHZhTzgtSEY3dmZXd3hldlI6MTpjaQ'
-    ).trim();
-  const getXClientSecret = () =>
-    String(
-      process.env.X_CLIENT_SECRET ||
-        process.env.TWITTER_CLIENT_SECRET ||
-        'AJ8KD_IQzjNE2QFuAflWW1A6KHLI9ztt_Z8IAm_Si7OSOe94yA'
-    ).trim();
+  const firstRealEnv = (...values: Array<string | undefined>) => {
+    for (const val of values) {
+      if (isRealOAuthEnv(val)) return String(val).trim();
+    }
+    return '';
+  };
 
-  app.get('/api/standalone/oauth/config', (_req, res) => {
-    const xEnabled =
-      isRealOAuthEnv(getXClientId()) && isRealOAuthEnv(getXClientSecret());
-    res.json({
-      ok: true,
-      providers: {
-        google:
-          isRealOAuthEnv(process.env.GOOGLE_CLIENT_ID) &&
-          isRealOAuthEnv(process.env.GOOGLE_CLIENT_SECRET),
-        yahoo:
-          isRealOAuthEnv(process.env.YAHOO_CLIENT_ID) &&
-          isRealOAuthEnv(process.env.YAHOO_CLIENT_SECRET),
-        microsoft:
-          isRealOAuthEnv(process.env.MICROSOFT_CLIENT_ID) &&
-          isRealOAuthEnv(process.env.MICROSOFT_CLIENT_SECRET),
-        x: xEnabled,
-        twitter: xEnabled,
-        facebook:
-          isRealOAuthEnv(process.env.FACEBOOK_CLIENT_ID) &&
-          isRealOAuthEnv(process.env.FACEBOOK_CLIENT_SECRET),
-      },
-    });
+  const getGoogleOAuthCreds = () => ({
+    clientId: firstRealEnv(process.env.GOOGLE_CLIENT_ID),
+    clientSecret: firstRealEnv(process.env.GOOGLE_CLIENT_SECRET),
   });
 
-  app.get('/api/standalone/oauth/start/:provider', (req, res) => {
-    const rawProvider = String(req.params.provider || '').toLowerCase();
-    const provider = rawProvider === 'twitter' ? 'x' : rawProvider;
-    const rawOrigin = String(req.query.origin || '').trim().replace(/\/+$/, '');
-    const clientOrigin = getSafeClientOrigin(rawOrigin);
-    // Always use HTTPS on goldenmindpsychiatry.org for OAuth provider redirect_uri matching
-    const oauthBaseOrigin =
-      clientOrigin.includes('goldenmindpsychiatry.org')
-        ? 'https://goldenmindpsychiatry.org'
-        : clientOrigin;
-    const redirectUri = `${oauthBaseOrigin}/api/standalone/oauth/callback/${provider}`;
-    const state = Buffer.from(
-      JSON.stringify({ origin: clientOrigin, oauthBaseOrigin, provider, ts: Date.now() })
-    ).toString('base64url');
+  const getYahooOAuthCreds = () => ({
+    clientId: firstRealEnv(process.env.YAHOO_CLIENT_ID, process.env.YAHOO_APP_ID),
+    clientSecret: firstRealEnv(process.env.YAHOO_CLIENT_SECRET, process.env.YAHOO_APP_SECRET),
+  });
 
-    if (provider === 'google' && isRealOAuthEnv(process.env.GOOGLE_CLIENT_ID)) {
+  const getMicrosoftOAuthCreds = () => ({
+    clientId: firstRealEnv(
+      process.env.MICROSOFT_CLIENT_ID,
+      process.env.OUTLOOK_CLIENT_ID,
+      process.env.AZURE_CLIENT_ID,
+      process.env.MS_CLIENT_ID
+    ),
+    clientSecret: firstRealEnv(
+      process.env.MICROSOFT_CLIENT_SECRET,
+      process.env.OUTLOOK_CLIENT_SECRET,
+      process.env.AZURE_CLIENT_SECRET,
+      process.env.MS_CLIENT_SECRET
+    ),
+  });
+
+  const getFacebookOAuthCreds = () => ({
+    clientId: firstRealEnv(
+      process.env.FACEBOOK_CLIENT_ID,
+      process.env.FACEBOOK_APP_ID,
+      process.env.FB_CLIENT_ID,
+      process.env.FB_APP_ID,
+      process.env.META_APP_ID
+    ),
+    clientSecret: firstRealEnv(
+      process.env.FACEBOOK_CLIENT_SECRET,
+      process.env.FACEBOOK_APP_SECRET,
+      process.env.FB_CLIENT_SECRET,
+      process.env.FB_APP_SECRET,
+      process.env.META_APP_SECRET
+    ),
+  });
+
+  const getXOAuthCreds = () => ({
+    clientId: firstRealEnv(process.env.X_CLIENT_ID, process.env.TWITTER_CLIENT_ID),
+    clientSecret: firstRealEnv(process.env.X_CLIENT_SECRET, process.env.TWITTER_CLIENT_SECRET),
+  });
+
+  const signOAuthState = (payload: Record<string, unknown>) => {
+    const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const sig = crypto
+      .createHmac('sha256', RESET_HMAC_SECRET)
+      .update(encoded)
+      .digest('base64url');
+    return `${encoded}.${sig}`;
+  };
+
+  const verifyOAuthState = (rawState: string): Record<string, unknown> | null => {
+    try {
+      const parts = rawState.split('.');
+      if (parts.length !== 2) return null;
+      const [encoded, sig] = parts;
+      const expected = crypto
+        .createHmac('sha256', RESET_HMAC_SECRET)
+        .update(encoded)
+        .digest('base64url');
+      if (sig.length !== expected.length) return null;
+      if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+      const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as Record<string, unknown>;
+      const ts = Number(parsed?.ts || 0);
+      if (!ts || Date.now() - ts > 15 * 60 * 1000) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  };
+
+  const buildStandaloneOAuthUrl = (
+    rawProvider: string,
+    rawOrigin: string,
+    mode: 'redirect' | 'popup'
+  ): { ok: true; url: string; redirectUri: string } | { ok: false; error: string } => {
+    const provider = rawProvider === 'twitter' ? 'x' : rawProvider;
+    const clientOrigin = getSafeClientOrigin(rawOrigin);
+    const oauthBaseOrigin = clientOrigin.includes('goldenmindpsychiatry.org')
+      ? 'https://goldenmindpsychiatry.org'
+      : clientOrigin;
+    const redirectUri = `${oauthBaseOrigin}/api/standalone/oauth/callback/${provider}`;
+    const state = signOAuthState({
+      origin: clientOrigin,
+      oauthBaseOrigin,
+      provider,
+      mode,
+      ts: Date.now(),
+    });
+
+    if (provider === 'google') {
+      const { clientId, clientSecret } = getGoogleOAuthCreds();
+      if (!clientId || !clientSecret) {
+        return { ok: false, error: 'Google sign-in is not configured on the server yet.' };
+      }
       const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-      url.searchParams.set('client_id', process.env.GOOGLE_CLIENT_ID!.trim());
+      url.searchParams.set('client_id', clientId);
       url.searchParams.set('redirect_uri', redirectUri);
       url.searchParams.set('response_type', 'code');
       url.searchParams.set('scope', 'openid email profile');
       url.searchParams.set('state', state);
       url.searchParams.set('prompt', 'select_account');
-      res.redirect(url.toString());
-      return;
+      return { ok: true, url: url.toString(), redirectUri };
     }
 
-    if (provider === 'yahoo' && isRealOAuthEnv(process.env.YAHOO_CLIENT_ID)) {
+    if (provider === 'yahoo') {
+      const { clientId, clientSecret } = getYahooOAuthCreds();
+      if (!clientId || !clientSecret) {
+        return { ok: false, error: 'Yahoo sign-in is not configured on the server yet.' };
+      }
       const url = new URL('https://api.login.yahoo.com/oauth2/request_auth');
-      url.searchParams.set('client_id', process.env.YAHOO_CLIENT_ID!.trim());
+      url.searchParams.set('client_id', clientId);
       url.searchParams.set('redirect_uri', redirectUri);
       url.searchParams.set('response_type', 'code');
-      url.searchParams.set('scope', process.env.YAHOO_OAUTH_SCOPE?.trim() || 'openid');
+      url.searchParams.set('scope', process.env.YAHOO_OAUTH_SCOPE?.trim() || 'openid email profile');
       url.searchParams.set('nonce', crypto.randomBytes(16).toString('hex'));
-      url.searchParams.set('prompt', 'login');
       url.searchParams.set('state', state);
-      res.redirect(url.toString());
-      return;
+      return { ok: true, url: url.toString(), redirectUri };
     }
 
-    if (provider === 'microsoft' && isRealOAuthEnv(process.env.MICROSOFT_CLIENT_ID)) {
+    if (provider === 'microsoft') {
+      const { clientId, clientSecret } = getMicrosoftOAuthCreds();
+      if (!clientId || !clientSecret) {
+        return { ok: false, error: 'Microsoft / Outlook sign-in is not configured on the server yet.' };
+      }
       const url = new URL('https://login.microsoftonline.com/common/oauth2/v2.0/authorize');
-      url.searchParams.set('client_id', process.env.MICROSOFT_CLIENT_ID!.trim());
+      url.searchParams.set('client_id', clientId);
       url.searchParams.set('redirect_uri', redirectUri);
       url.searchParams.set('response_type', 'code');
       url.searchParams.set('scope', 'openid email profile User.Read');
       url.searchParams.set('prompt', 'select_account');
       url.searchParams.set('state', state);
-      res.redirect(url.toString());
-      return;
+      return { ok: true, url: url.toString(), redirectUri };
     }
 
-    if ((provider === 'x' || provider === 'twitter') && isRealOAuthEnv(getXClientId())) {
+    if (provider === 'x') {
+      const { clientId, clientSecret } = getXOAuthCreds();
+      if (!clientId || !clientSecret) {
+        return { ok: false, error: 'X sign-in is not configured on the server yet.' };
+      }
       const codeVerifier = crypto
         .createHmac('sha256', RESET_HMAC_SECRET)
         .update(`x_oauth2_pkce_${redirectUri}`)
@@ -3452,7 +3516,7 @@ async function startServer() {
         .digest('base64url');
       const url = new URL('https://x.com/i/oauth2/authorize');
       url.searchParams.set('response_type', 'code');
-      url.searchParams.set('client_id', getXClientId());
+      url.searchParams.set('client_id', clientId);
       url.searchParams.set('redirect_uri', redirectUri);
       url.searchParams.set(
         'scope',
@@ -3463,43 +3527,161 @@ async function startServer() {
       url.searchParams.set('state', state);
       url.searchParams.set('code_challenge', codeChallenge);
       url.searchParams.set('code_challenge_method', 'S256');
-      res.redirect(url.toString());
-      return;
+      return { ok: true, url: url.toString(), redirectUri };
     }
 
-    if (provider === 'facebook' && isRealOAuthEnv(process.env.FACEBOOK_CLIENT_ID)) {
-      const url = new URL('https://www.facebook.com/v19.0/dialog/oauth');
-      url.searchParams.set('client_id', process.env.FACEBOOK_CLIENT_ID!.trim());
+    if (provider === 'facebook') {
+      const { clientId, clientSecret } = getFacebookOAuthCreds();
+      if (!clientId || !clientSecret) {
+        return { ok: false, error: 'Facebook sign-in is not configured on the server yet.' };
+      }
+      const url = new URL('https://www.facebook.com/v21.0/dialog/oauth');
+      url.searchParams.set('client_id', clientId);
       url.searchParams.set('redirect_uri', redirectUri);
       url.searchParams.set('response_type', 'code');
       url.searchParams.set('scope', 'email,public_profile');
       url.searchParams.set('state', state);
-      res.redirect(url.toString());
-      return;
+      return { ok: true, url: url.toString(), redirectUri };
     }
 
-    res.redirect(`${clientOrigin}/?page=portal`);
+    return { ok: false, error: 'Unsupported OAuth provider.' };
+  };
+
+  app.get('/api/standalone/oauth/config', (_req, res) => {
+    const googleCreds = getGoogleOAuthCreds();
+    const yahooCreds = getYahooOAuthCreds();
+    const microsoftCreds = getMicrosoftOAuthCreds();
+    const xCreds = getXOAuthCreds();
+    const facebookCreds = getFacebookOAuthCreds();
+    const xEnabled = Boolean(xCreds.clientId && xCreds.clientSecret);
+    res.json({
+      ok: true,
+      providers: {
+        google: Boolean(googleCreds.clientId && googleCreds.clientSecret),
+        yahoo: Boolean(yahooCreds.clientId && yahooCreds.clientSecret),
+        microsoft: Boolean(microsoftCreds.clientId && microsoftCreds.clientSecret),
+        x: xEnabled,
+        twitter: xEnabled,
+        facebook: Boolean(facebookCreds.clientId && facebookCreds.clientSecret),
+      },
+    });
+  });
+
+  app.get('/api/standalone/oauth/url/:provider', (req, res) => {
+    const rawProvider = String(req.params.provider || '').toLowerCase();
+    const rawOrigin = String(req.query.origin || '').trim().replace(/\/+$/, '');
+    const mode = req.query.mode === 'popup' ? 'popup' : 'redirect';
+    const result = buildStandaloneOAuthUrl(rawProvider, rawOrigin, mode);
+    if (!result.ok) {
+      res.status(400).json({ ok: false, error: result.error });
+      return;
+    }
+    res.json({ ok: true, url: result.url, redirectUri: result.redirectUri });
+  });
+
+  app.get('/api/standalone/oauth/start/:provider', (req, res) => {
+    const rawProvider = String(req.params.provider || '').toLowerCase();
+    const rawOrigin = String(req.query.origin || '').trim().replace(/\/+$/, '');
+    const clientOrigin = getSafeClientOrigin(rawOrigin);
+    const result = buildStandaloneOAuthUrl(rawProvider, rawOrigin, 'redirect');
+    if (!result.ok) {
+      res.redirect(
+        `${clientOrigin}/?page=portal&oauthError=${encodeURIComponent(result.error)}`
+      );
+      return;
+    }
+    res.redirect(result.url);
   });
 
   app.get(
     ['/api/standalone/oauth/callback/:provider', '/api/standalone/oauth/callback/:provider/'],
     async (req, res) => {
-      const provider = String(req.params.provider || '').toLowerCase();
+      const rawProvider = String(req.params.provider || '').toLowerCase();
+      const provider = rawProvider === 'twitter' ? 'x' : rawProvider;
       const code = String(req.query.code || '').trim();
+      const providerError = String(
+        req.query.error_description || req.query.error || ''
+      ).trim();
+
       let baseOrigin = getSafeClientOrigin(undefined);
       let oauthBaseOrigin = 'https://goldenmindpsychiatry.org';
-      try {
-        if (typeof req.query.state === 'string' && req.query.state) {
-          const parsed = JSON.parse(Buffer.from(req.query.state, 'base64url').toString('utf8'));
-          if (parsed?.origin) baseOrigin = getSafeClientOrigin(parsed.origin);
-          if (parsed?.oauthBaseOrigin) oauthBaseOrigin = getSafeClientOrigin(parsed.oauthBaseOrigin);
+      let oauthMode: 'redirect' | 'popup' = 'redirect';
+
+      const parsedState =
+        typeof req.query.state === 'string' && req.query.state
+          ? verifyOAuthState(req.query.state)
+          : null;
+
+      if (parsedState) {
+        if (typeof parsedState.origin === 'string') {
+          baseOrigin = getSafeClientOrigin(parsedState.origin);
         }
-      } catch {
-        // ignore state decode error
+        if (typeof parsedState.oauthBaseOrigin === 'string') {
+          oauthBaseOrigin = getSafeClientOrigin(parsedState.oauthBaseOrigin);
+        }
+        if (parsedState.mode === 'popup') {
+          oauthMode = 'popup';
+        }
       }
 
-      if (!code) {
-        res.redirect(`${baseOrigin}/?page=portal`);
+      const sendCallbackResult = (payload: {
+        ok: boolean;
+        token?: string;
+        email?: string;
+        error?: string;
+      }) => {
+        if (oauthMode === 'popup') {
+          const safeJson = JSON.stringify({
+            type: payload.ok ? 'GMP_OAUTH_SUCCESS' : 'GMP_OAUTH_ERROR',
+            token: payload.token || '',
+            email: payload.email || '',
+            error: payload.error || '',
+          }).replace(/</g, '\\u003c');
+          res.type('text/html').send(`<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>Golden Mind Sign-In</title></head>
+  <body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#080808;color:#fff;margin:0;text-align:center;">
+    <p>Completing sign-in...</p>
+    <script>
+      try {
+        if (window.opener) {
+          window.opener.postMessage(${safeJson}, '*');
+          window.close();
+        } else {
+          window.location.href = ${JSON.stringify(
+            payload.ok
+              ? `${baseOrigin}/?page=portal&standaloneToken=${encodeURIComponent(payload.token || '')}&verifiedEmail=${encodeURIComponent(payload.email || '')}`
+              : `${baseOrigin}/?page=portal&oauthError=${encodeURIComponent(payload.error || 'Sign-in could not be completed.')}`
+          )};
+        }
+      } catch (e) {}
+    </script>
+  </body>
+</html>`);
+          return;
+        }
+
+        if (payload.ok && payload.token && payload.email) {
+          res.redirect(
+            `${baseOrigin}/?page=portal&standaloneToken=${encodeURIComponent(payload.token)}&verifiedEmail=${encodeURIComponent(payload.email)}`
+          );
+          return;
+        }
+
+        res.redirect(
+          `${baseOrigin}/?page=portal&oauthError=${encodeURIComponent(
+            payload.error || `${provider.toUpperCase()} sign-in could not be completed. Please try again.`
+          )}`
+        );
+      };
+
+      if (!parsedState || !code) {
+        sendCallbackResult({
+          ok: false,
+          error:
+            providerError ||
+            'Sign-in was canceled or expired. Please try again.',
+        });
         return;
       }
 
@@ -3509,13 +3691,14 @@ async function startServer() {
 
       try {
         if (provider === 'google') {
+          const { clientId, clientSecret } = getGoogleOAuthCreds();
           const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams({
               code,
-              client_id: String(process.env.GOOGLE_CLIENT_ID || '').trim(),
-              client_secret: String(process.env.GOOGLE_CLIENT_SECRET || '').trim(),
+              client_id: clientId,
+              client_secret: clientSecret,
               redirect_uri: redirectUri,
               grant_type: 'authorization_code',
             }),
@@ -3530,9 +3713,8 @@ async function startServer() {
             fullName = String(userData.name || '').trim();
           }
         } else if (provider === 'yahoo') {
-          const basicAuth = Buffer.from(
-            `${String(process.env.YAHOO_CLIENT_ID || '').trim()}:${String(process.env.YAHOO_CLIENT_SECRET || '').trim()}`
-          ).toString('base64');
+          const { clientId, clientSecret } = getYahooOAuthCreds();
+          const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
           const tokenRes = await fetch('https://api.login.yahoo.com/oauth2/get_token', {
             method: 'POST',
             headers: {
@@ -3549,21 +3731,27 @@ async function startServer() {
             access_token?: string;
             id_token?: string;
           };
+          let yahooSub = '';
           if (tokenData.id_token) {
             try {
               const payloadPart = tokenData.id_token.split('.')[1];
               if (payloadPart) {
                 const idClaims = JSON.parse(Buffer.from(payloadPart, 'base64url').toString('utf8')) as {
+                  sub?: string;
                   email?: string;
                   name?: string;
+                  nickname?: string;
                   given_name?: string;
                   family_name?: string;
                 };
+                if (idClaims.sub) yahooSub = String(idClaims.sub).trim();
                 if (idClaims.email) email = String(idClaims.email).trim().toLowerCase();
                 if (idClaims.name) {
                   fullName = String(idClaims.name).trim();
                 } else if (idClaims.given_name || idClaims.family_name) {
                   fullName = `${idClaims.given_name || ''} ${idClaims.family_name || ''}`.trim();
+                } else if (idClaims.nickname) {
+                  fullName = String(idClaims.nickname).trim();
                 }
               }
             } catch {
@@ -3574,18 +3762,34 @@ async function startServer() {
             const userRes = await fetch('https://api.login.yahoo.com/openid/v1/userinfo', {
               headers: { Authorization: `Bearer ${tokenData.access_token}` },
             });
-            const userData = (await userRes.json()) as { email?: string; name?: string };
+            const userData = (await userRes.json()) as {
+              sub?: string;
+              email?: string;
+              name?: string;
+              nickname?: string;
+              preferred_username?: string;
+            };
+            if (!yahooSub && userData.sub) yahooSub = String(userData.sub).trim();
             if (!email && userData.email) email = String(userData.email).trim().toLowerCase();
-            if (!fullName && userData.name) fullName = String(userData.name).trim();
+            if (!fullName && (userData.name || userData.nickname || userData.preferred_username)) {
+              fullName = String(userData.name || userData.nickname || userData.preferred_username).trim();
+            }
+          }
+          if (!email && yahooSub) {
+            const cleanSub = yahooSub.toLowerCase().replace(/[^a-z0-9._-]/g, '');
+            if (cleanSub) {
+              email = `yahoo_${cleanSub}@yahoo.goldenmindpsychiatry.org`;
+            }
           }
         } else if (provider === 'microsoft') {
+          const { clientId, clientSecret } = getMicrosoftOAuthCreds();
           const tokenRes = await fetch('https://login.microsoftonline.com/common/oauth2/v2.0/token', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams({
               code,
-              client_id: String(process.env.MICROSOFT_CLIENT_ID || '').trim(),
-              client_secret: String(process.env.MICROSOFT_CLIENT_SECRET || '').trim(),
+              client_id: clientId,
+              client_secret: clientSecret,
               redirect_uri: redirectUri,
               grant_type: 'authorization_code',
             }),
@@ -3605,14 +3809,13 @@ async function startServer() {
               .toLowerCase();
             fullName = String(userData.displayName || '').trim();
           }
-        } else if (provider === 'x' || provider === 'twitter') {
+        } else if (provider === 'x') {
+          const { clientId, clientSecret } = getXOAuthCreds();
           const codeVerifier = crypto
             .createHmac('sha256', RESET_HMAC_SECRET)
             .update(`x_oauth2_pkce_${redirectUri}`)
             .digest('base64url');
-          const basicAuth = Buffer.from(
-            `${getXClientId()}:${getXClientSecret()}`
-          ).toString('base64');
+          const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
           const tokenRes = await fetch('https://api.x.com/2/oauth2/token', {
             method: 'POST',
             headers: {
@@ -3622,7 +3825,7 @@ async function startServer() {
             body: new URLSearchParams({
               code,
               grant_type: 'authorization_code',
-              client_id: getXClientId(),
+              client_id: clientId,
               redirect_uri: redirectUri,
               code_verifier: codeVerifier,
             }),
@@ -3672,20 +3875,27 @@ async function startServer() {
             }
           }
         } else if (provider === 'facebook') {
-          const tokenUrl = new URL('https://graph.facebook.com/v19.0/oauth/access_token');
-          tokenUrl.searchParams.set('client_id', String(process.env.FACEBOOK_CLIENT_ID || '').trim());
-          tokenUrl.searchParams.set('client_secret', String(process.env.FACEBOOK_CLIENT_SECRET || '').trim());
+          const { clientId, clientSecret } = getFacebookOAuthCreds();
+          const tokenUrl = new URL('https://graph.facebook.com/v21.0/oauth/access_token');
+          tokenUrl.searchParams.set('client_id', clientId);
+          tokenUrl.searchParams.set('client_secret', clientSecret);
           tokenUrl.searchParams.set('redirect_uri', redirectUri);
           tokenUrl.searchParams.set('code', code);
           const tokenRes = await fetch(tokenUrl.toString());
           const tokenData = (await tokenRes.json()) as { access_token?: string };
           if (tokenData.access_token) {
             const userRes = await fetch(
-              `https://graph.facebook.com/me?fields=id,name,email&access_token=${encodeURIComponent(tokenData.access_token)}`
+              `https://graph.facebook.com/v21.0/me?fields=id,name,email&access_token=${encodeURIComponent(tokenData.access_token)}`
             );
-            const userData = (await userRes.json()) as { email?: string; name?: string };
+            const userData = (await userRes.json()) as { id?: string; email?: string; name?: string };
             email = String(userData.email || '').trim().toLowerCase();
             fullName = String(userData.name || '').trim();
+            if (!email && userData.id) {
+              const cleanId = String(userData.id).replace(/[^a-zA-Z0-9._-]/g, '');
+              if (cleanId) {
+                email = `fb_${cleanId}@facebook.goldenmindpsychiatry.org`;
+              }
+            }
           }
         }
 
@@ -3710,16 +3920,17 @@ async function startServer() {
             email,
             role: String(userProfile.role || 'patient'),
           });
-          res.redirect(
-            `${baseOrigin}/?page=portal&standaloneToken=${encodeURIComponent(jwtToken)}&verifiedEmail=${encodeURIComponent(email)}`
-          );
+          sendCallbackResult({ ok: true, token: jwtToken, email });
           return;
         }
       } catch (err) {
         console.warn(`Standalone OAuth (${provider}) callback error:`, err);
       }
 
-      res.redirect(`${baseOrigin}/?page=portal`);
+      sendCallbackResult({
+        ok: false,
+        error: `Unable to complete ${provider.toUpperCase()} sign-in. Please verify your provider callback URL and credentials.`,
+      });
     }
   );
 
@@ -4807,16 +5018,30 @@ async function startServer() {
         maxAge: '365d',
         immutable: true,
         dotfiles: 'deny',
-      })
+      }),
+      (_req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(404).type('text/plain').send('Asset not found');
+      }
     );
     app.use(
       express.static(distPath, {
+        index: false,
         maxAge: '1h',
         dotfiles: 'deny',
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html') || filePath.endsWith('manifest.webmanifest')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
+          }
+        },
       })
     );
     app.get('*', (_req, res) => {
-      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

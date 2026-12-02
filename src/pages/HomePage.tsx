@@ -417,7 +417,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenBooking })
               Quality Psychiatric Care for Everyone From the Comfort of Home
             </h2>
             <p className="text-sm text-[#44403C] leading-relaxed">
-              Golden Mind Psychiatry PLLC currently provides <strong className="font-semibold text-[#1C1917]">100% telehealth appointments only</strong> (no in-person visits at this time). Telehealth is for <strong className="font-semibold text-[#1C1917]">everyone—adults, teens, and children</strong>. Connect from the privacy and comfort of your home or office anywhere across Texas with Brenda Hobyani, PMHNP-BC for comprehensive psychiatric evaluations and medication management with zero commute time or waiting rooms.
+              Golden Mind Psychiatry PLLC is a <strong className="font-semibold text-[#1C1917]">100% online telehealth practice</strong> — there are <strong className="font-semibold text-[#1C1917]">no in-person medical visits</strong>; everything from evaluations to follow-ups and prescriptions is completed securely online. Telehealth is for <strong className="font-semibold text-[#1C1917]">everyone—adults, teens, and children</strong>. Connect from the privacy and comfort of your home anywhere across Texas with Brenda Hobyani, PMHNP-BC with zero commute time or waiting rooms.
             </p>
 
             <div className="rounded-3xl overflow-hidden border border-[#D4AF37]/30 shadow-md bg-white p-1.5">

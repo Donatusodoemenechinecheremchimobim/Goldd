@@ -116,7 +116,7 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-// Validate connection to Firestore on startup
+// Validate connection to Firestore lazily after initial page render so long-polling never delays browser load
 async function testConnection() {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
@@ -126,4 +126,16 @@ async function testConnection() {
     }
   }
 }
-testConnection();
+
+if (isBrowser) {
+  const scheduleProbe = () => {
+    window.setTimeout(() => {
+      void testConnection();
+    }, 2500);
+  };
+  if (document.readyState === 'complete') {
+    scheduleProbe();
+  } else {
+    window.addEventListener('load', scheduleProbe, { once: true });
+  }
+}

@@ -32,13 +32,13 @@ export const servicesData: Service[] = [
   {
     id: 'telepsychiatry',
     name: 'Telepsychiatry & Virtual Visits (Adults, Teens & Children)',
-    shortDesc: '100% virtual psychiatric care for everyone—adults, teens, and children—from the comfort of home (no in-person visits at this time).',
-    serviceCategory: '100% Virtual Care • All Ages',
+    shortDesc: '100% online psychiatric care for everyone—adults, teens, and children—with no in-person medical visits.',
+    serviceCategory: '100% Online Care • All Ages',
     iconName: 'Video',
-    details: 'Golden Mind Psychiatry PLLC currently offers 100% telehealth care only (no in-person visits for now). Telehealth is for everyone—adults, teens, and children alike. Receive comprehensive psychiatric evaluations and medication management via our encrypted HIPAA-compliant video portal without traveling, traffic, or waiting rooms.',
+    details: 'Golden Mind Psychiatry PLLC operates 100% online via telehealth — there are no in-person medical visits; everything is completed online. Receive comprehensive psychiatric evaluations and medication management via our encrypted HIPAA-compliant video portal without traveling, traffic, or waiting rooms.',
     benefits: [
       'For everyone: serving Adults (18+), Teens (13–17), and Children (6–12) across Texas',
-      '100% telehealth-only practice—all evaluations and follow-ups conducted virtually',
+      '100% online telehealth practice—no in-person medical visits; everything is done online',
       '100% confidential and secure HIPAA-compliant video technology',
       'Seamless digital intake and direct electronic prescriptions to your pharmacy'
     ]

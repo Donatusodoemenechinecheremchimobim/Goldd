@@ -24,7 +24,7 @@ export const TelehealthPage: React.FC<TelehealthPageProps> = ({ onOpenBooking })
           </h1>
 
           <p className="text-base sm:text-lg text-[#44403C] max-w-3xl mx-auto font-light leading-relaxed">
-            Golden Mind Psychiatry PLLC currently operates exclusively as a <strong className="font-semibold text-[#1C1917]">100% virtual telehealth practice</strong> (no in-person visits at this time). Brenda Hobyani, PMHNP-BC provides comprehensive, confidential psychiatric evaluations and medication management for <strong className="font-semibold text-[#1C1917]">adults, adolescents, and children</strong> from the comfort of home.
+            Golden Mind Psychiatry PLLC operates exclusively as a <strong className="font-semibold text-[#1C1917]">100% online telehealth practice</strong> — there are <strong className="font-semibold text-[#1C1917]">no in-person medical visits</strong>; everything is completed online. Brenda Hobyani, PMHNP-BC provides comprehensive, confidential psychiatric evaluations and medication management for <strong className="font-semibold text-[#1C1917]">adults, adolescents, and children</strong> from the comfort of home.
           </p>
 
           <div className="pt-2 flex justify-center">
@@ -171,8 +171,8 @@ export const TelehealthPage: React.FC<TelehealthPageProps> = ({ onOpenBooking })
 
           {[
             {
-              q: 'Is Telehealth only for children, or do you see adults and teens too? Do you offer in-person visits?',
-              a: 'Telehealth is for everyone—we treat adults, teens, and children! In fact, Golden Mind Psychiatry PLLC currently operates exclusively via 100% telehealth (there are no in-person office visits at this time). Every patient—whether an adult, adolescent, or child—receives full psychiatric care virtually from the comfort of home.'
+              q: 'Is Telehealth only for children, or do you see adults and teens too? Are there any in-person medical visits?',
+              a: 'Telehealth is for everyone—we treat adults, teens, and children! Golden Mind Psychiatry PLLC operates 100% online with no in-person medical visits. Every evaluation, medication follow-up, and check-in is completed online from the comfort of home.'
             },
             {
               q: 'Can ADHD or controlled medications be prescribed via Telehealth in Texas?',

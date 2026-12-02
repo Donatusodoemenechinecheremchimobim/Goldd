@@ -326,7 +326,12 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({
     const emailParam = params.get('email');
     const standaloneTokenParam = params.get('standaloneToken');
     const verifiedEmailParam = params.get('verifiedEmail');
+    const oauthErrorParam = params.get('oauthError');
     const viewParam = params.get('view') || params.get('page');
+    if (oauthErrorParam) {
+      setAuthError(oauthErrorParam);
+      window.history.replaceState({}, document.title, '/?page=portal');
+    }
     if (standaloneTokenParam) {
       window.localStorage.setItem('gmp_standalone_jwt', standaloneTokenParam);
       if (verifiedEmailParam) {
@@ -1616,8 +1621,36 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({
     }
   };
 
-  // True 1-Click Login Handler for Google, Yahoo Mail, X (Twitter), Facebook, and Outlook/Hotmail (Microsoft)
-  // 100% Standalone: Never opens a firebaseapp.com URL. Uses direct server OAuth (.env) if configured, or instant on-page 1-Click Modal.
+  // Listen for popup-based OAuth completion when running inside an embedded preview iframe
+  useEffect(() => {
+    const handlePopupOAuthMessage = (event: MessageEvent) => {
+      const origin = String(event.origin || '');
+      const isTrustedOrigin =
+        origin === window.location.origin ||
+        origin.endsWith('.run.app') ||
+        origin === 'https://goldenmindpsychiatry.org' ||
+        origin === 'https://www.goldenmindpsychiatry.org';
+      if (!isTrustedOrigin) return;
+
+      const data = event.data as {
+        type?: string;
+        token?: string;
+        email?: string;
+        error?: string;
+      };
+      if (data?.type === 'GMP_OAUTH_SUCCESS' && data.token && data.email) {
+        window.location.href = `/?page=portal&standaloneToken=${encodeURIComponent(data.token)}&verifiedEmail=${encodeURIComponent(data.email)}`;
+      } else if (data?.type === 'GMP_OAUTH_ERROR') {
+        setOauthLoadingProvider(null);
+        setAuthError(data.error || 'Unable to complete sign-in. Please try again.');
+      }
+    };
+    window.addEventListener('message', handlePopupOAuthMessage);
+    return () => window.removeEventListener('message', handlePopupOAuthMessage);
+  }, []);
+
+  // True 1-Click OAuth Handler for Google, Yahoo, X, Facebook, and Outlook (Microsoft)
+  // Always launches the provider's real OAuth login screen (never opens a fake email-entry popup).
   const handleOAuthSignIn = async (
     providerType: 'google' | 'yahoo' | 'microsoft' | 'twitter' | 'facebook'
   ) => {
@@ -1625,98 +1658,64 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({
     setVerificationNotice(null);
     setOauthLoadingProvider(providerType);
 
-    const providerMeta = {
-      google: { label: 'Google', domain: '@gmail.com' },
-      yahoo: { label: 'Yahoo Mail', domain: '@yahoo.com' },
-      microsoft: { label: 'Outlook / Hotmail', domain: '@outlook.com' },
-      twitter: { label: 'X (Twitter)', domain: '@gmail.com' },
-      facebook: { label: 'Facebook', domain: '@gmail.com' },
+    const providerLabel = {
+      google: 'Google',
+      yahoo: 'Yahoo',
+      microsoft: 'Outlook',
+      twitter: 'X',
+      facebook: 'Facebook',
     }[providerType];
 
     try {
-      // 1. Check if direct Server OAuth (.env Client ID & Secret) is configured AND user is on a valid domain (not a raw IP, which Yahoo/Google reject)
-      const isRawIpHost = /^(\d{1,3}\.){3}\d{1,3}$/.test(window.location.hostname);
-      if (!isRawIpHost) {
+      const routeSlug = providerType === 'twitter' ? 'x' : providerType;
+      const inIframe = (() => {
         try {
-          const cfgRes = await fetch('/api/standalone/oauth/config');
-          if (cfgRes.ok) {
-            const cfgData = (await cfgRes.json()) as {
-              ok?: boolean;
-              providers?: Record<string, boolean>;
-            };
-            if (cfgData.providers?.[providerType] || (providerType === 'twitter' && cfgData.providers?.x)) {
-              const routeSlug = providerType === 'twitter' ? 'x' : providerType;
-              window.location.href = `/api/standalone/oauth/start/${routeSlug}?origin=${encodeURIComponent(window.location.origin)}`;
-              return;
-            }
-          }
+          return window.self !== window.top;
         } catch {
-          // Proceed to instant on-page 1-Click Identity Modal
+          return true;
         }
-      }
+      })();
 
-      // 2. Otherwise use the instant on-page 1-Click Identity Modal on your own server (zero firebaseapp.com URL)
-      setSelectedEmailProvider(providerType);
-      let prefilled = emailInput.trim();
-      if (prefilled && !prefilled.includes('@')) {
-        prefilled = `${prefilled}${providerMeta.domain}`;
-      }
+      const cfgRes = await fetch('/api/standalone/oauth/config');
+      const cfgData = cfgRes.ok
+        ? ((await cfgRes.json()) as { ok?: boolean; providers?: Record<string, boolean> })
+        : null;
+      const isEnabled = Boolean(
+        cfgData?.providers?.[providerType] || (providerType === 'twitter' && cfgData?.providers?.x)
+      );
 
-      // If user already typed their email (and optional password) on the page, sign them in with 1 click immediately!
-      if (prefilled && prefilled.includes('@') && !prefilled.startsWith('@')) {
-        const outcome = await authenticateOneClickProviderAccount(
-          prefilled,
-          passwordInput.length >= 6 ? passwordInput : undefined
+      if (!isEnabled) {
+        setAuthError(
+          `${providerLabel} 1-click sign-in is not yet activated on the server. Add its Client ID & Client Secret in your server .env file and restart PM2.`
         );
-        setOauthLoadingProvider(null);
-        if (outcome === 'needs_password') {
-          setOneClickEmail(prefilled);
-          setOneClickModalProvider(providerType);
+        return;
+      }
+
+      if (inIframe) {
+        const urlRes = await fetch(
+          `/api/standalone/oauth/url/${routeSlug}?mode=popup&origin=${encodeURIComponent(window.location.origin)}`
+        );
+        const urlData = (await urlRes.json()) as { ok?: boolean; url?: string; error?: string };
+        if (!urlRes.ok || !urlData.url) {
+          setAuthError(urlData.error || `Unable to start ${providerLabel} sign-in.`);
+          return;
+        }
+        const popup = window.open(
+          urlData.url,
+          `gmp_oauth_${routeSlug}`,
+          'width=560,height=680,noopener=no'
+        );
+        if (!popup) {
+          setAuthError(`Please allow popups in your browser to sign in with ${providerLabel}.`);
         }
         return;
       }
 
-      // Open the sleek on-page 1-Click Provider Modal Window right on your server!
-      setOneClickEmail(prefilled || '');
-      setOneClickPassword('');
-      setOneClickPasswordNeeded(false);
-      setOneClickError(null);
-      setOneClickModalProvider(providerType);
+      window.location.href = `/api/standalone/oauth/start/${routeSlug}?origin=${encodeURIComponent(window.location.origin)}`;
+    } catch {
+      setAuthError(`Unable to connect to ${providerLabel} sign-in right now. Please try again.`);
     } finally {
       setOauthLoadingProvider(null);
-    }
-  };
-
-  // Handles submitting the 1-Click Yahoo / X / Facebook / Microsoft Popup Modal
-  const handleOneClickModalSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!oneClickModalProvider) return;
-    const domainMap = {
-      google: '@gmail.com',
-      yahoo: '@yahoo.com',
-      microsoft: '@outlook.com',
-      twitter: '@gmail.com',
-      facebook: '@gmail.com',
-    };
-    let cleanEmail = oneClickEmail.trim().toLowerCase();
-    if (cleanEmail && !cleanEmail.includes('@')) {
-      cleanEmail = `${cleanEmail}${domainMap[oneClickModalProvider]}`;
-      setOneClickEmail(cleanEmail);
-    }
-    if (!cleanEmail || !cleanEmail.includes('@') || cleanEmail.startsWith('@')) {
-      setOneClickError('Please enter your email address to continue.');
-      return;
-    }
-
-    setOneClickSubmitting(true);
-    setOneClickError(null);
-    try {
-      await authenticateOneClickProviderAccount(
-        cleanEmail,
-        oneClickPasswordNeeded ? oneClickPassword : undefined
-      );
-    } finally {
-      setOneClickSubmitting(false);
     }
   };
 
@@ -3360,252 +3359,6 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({
             </div>
           </div>
         </div>
-
-        {/* 1-Click Provider Popup Window Modal (Yahoo Mail, X / Twitter, Facebook, Microsoft / Outlook) */}
-        {oneClickModalProvider && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white border border-stone-200 rounded-[28px] max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5 relative animate-in fade-in zoom-in-95 duration-150">
-              <button
-                type="button"
-                onClick={() => {
-                  setOneClickModalProvider(null);
-                  setOneClickError(null);
-                  setOneClickPasswordNeeded(false);
-                }}
-                className="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-stone-600 absolute right-5 top-5 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-
-              <div className="flex items-center gap-3.5">
-                {oneClickModalProvider === 'google' && (
-                  <div className="w-12 h-12 rounded-2xl bg-white border border-stone-200 flex items-center justify-center shrink-0 shadow-sm">
-                    <svg className="w-6 h-6" viewBox="0 0 24 24" aria-hidden="true">
-                      <path
-                        fill="#4285F4"
-                        d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.54-5.17 3.54-8.97z"
-                      />
-                      <path
-                        fill="#34A853"
-                        d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96h-4.01v3.14C3.505 21.3 7.565 24 12.255 24z"
-                      />
-                      <path
-                        fill="#FBBC05"
-                        d="M5.535 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62h-4.01C.555 8.56 0 10.72 0 12s.555 3.44 1.525 5.38l4.01-3.14z"
-                      />
-                      <path
-                        fill="#EA4335"
-                        d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0 7.565 0 3.505 2.7 1.525 6.62l4.01 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
-                      />
-                    </svg>
-                  </div>
-                )}
-                {oneClickModalProvider === 'yahoo' && (
-                  <div className="w-12 h-12 rounded-2xl bg-[#6001D2] text-white flex items-center justify-center shrink-0 shadow-sm">
-                    <svg className="w-6 h-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <path d="M12.92 15.04L17.58 4h-3.41l-2.85 7.22L8.45 4H4.83l4.79 11.04v5.96h3.3v-5.96zm5.79-2.87l1.46-8.17h-3.32l-.91 8.17h2.77zm-.31 5.83a1.88 1.88 0 100-3.76 1.88 1.88 0 000 3.76z" />
-                    </svg>
-                  </div>
-                )}
-                {oneClickModalProvider === 'twitter' && (
-                  <div className="w-12 h-12 rounded-2xl bg-black text-white flex items-center justify-center shrink-0 shadow-sm">
-                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                    </svg>
-                  </div>
-                )}
-                {oneClickModalProvider === 'facebook' && (
-                  <div className="w-12 h-12 rounded-2xl bg-[#1877F2] text-white flex items-center justify-center shrink-0 shadow-sm">
-                    <svg className="w-6 h-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-                    </svg>
-                  </div>
-                )}
-                {oneClickModalProvider === 'microsoft' && (
-                  <div className="w-12 h-12 rounded-2xl bg-white border border-stone-200 flex items-center justify-center shrink-0 shadow-sm">
-                    <svg className="w-6 h-6" viewBox="0 0 23 23" aria-hidden="true">
-                      <path fill="#f25022" d="M1 1h10v10H1z" />
-                      <path fill="#7fba00" d="M12 1h10v10H12z" />
-                      <path fill="#00a4ef" d="M1 12h10v10H1z" />
-                      <path fill="#ffb900" d="M12 12h10v10H12z" />
-                    </svg>
-                  </div>
-                )}
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#9E7206]">
-                    Account Sign-In
-                  </span>
-                  <h3 className="text-lg font-bold font-portal-heading text-stone-900">
-                    {oneClickModalProvider === 'google'
-                      ? 'Continue with Google'
-                      : oneClickModalProvider === 'yahoo'
-                      ? 'Continue with Yahoo'
-                      : oneClickModalProvider === 'twitter'
-                      ? 'Continue with X'
-                      : oneClickModalProvider === 'facebook'
-                      ? 'Continue with Facebook'
-                      : 'Continue with Outlook'}
-                  </h3>
-                </div>
-              </div>
-
-              <p className="text-xs text-stone-600 leading-relaxed">
-                Enter your{' '}
-                <strong>
-                  {oneClickModalProvider === 'google'
-                    ? 'Google (@gmail.com) email address'
-                    : oneClickModalProvider === 'yahoo'
-                    ? 'Yahoo (@yahoo.com / @ymail.com)'
-                    : oneClickModalProvider === 'twitter'
-                    ? 'X account email address'
-                    : oneClickModalProvider === 'facebook'
-                    ? 'Facebook account email address'
-                    : 'Microsoft (@outlook.com / @hotmail.com / @live.com)'}
-                </strong>{' '}
-                below to sign in.
-              </p>
-
-              {oneClickError && (
-                <div className="p-3 rounded-[12px] bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <p>{oneClickError}</p>
-                    {oneClickPasswordNeeded && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (oneClickEmail.trim()) {
-                            await safeSendPasswordResetEmail(oneClickEmail.trim());
-                            setOneClickError(null);
-                            setVerificationNotice(
-                              `A password reset link was sent to ${oneClickEmail.trim()}. Check your inbox!`
-                            );
-                            setOneClickModalProvider(null);
-                          }
-                        }}
-                        className="font-bold text-[#9E7206] underline cursor-pointer"
-                      >
-                        Send Password Reset Link to {oneClickEmail}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <form onSubmit={handleOneClickModalSubmit} className="space-y-4">
-                <div>
-                  <label className="text-xs font-semibold text-stone-700 block mb-1">
-                    {oneClickModalProvider === 'google'
-                      ? 'Google Email Address *'
-                      : oneClickModalProvider === 'yahoo'
-                      ? 'Yahoo Email Address *'
-                      : oneClickModalProvider === 'twitter'
-                      ? 'X Account Email Address *'
-                      : oneClickModalProvider === 'facebook'
-                      ? 'Facebook Email Address *'
-                      : 'Outlook / Hotmail Email *'}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    autoFocus
-                    placeholder={
-                      oneClickModalProvider === 'google'
-                        ? 'yourname@gmail.com'
-                        : oneClickModalProvider === 'yahoo'
-                        ? 'yourname@yahoo.com'
-                        : oneClickModalProvider === 'twitter' || oneClickModalProvider === 'facebook'
-                        ? 'yourname@gmail.com / @yahoo.com'
-                        : 'yourname@outlook.com'
-                    }
-                    value={oneClickEmail}
-                    onChange={(e) => setOneClickEmail(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-[12px] bg-[#FAF9F5] border border-stone-300 text-xs focus:outline-none focus:border-[#D4AF37]"
-                  />
-
-                  <div className="flex flex-wrap gap-1.5 mt-2">
-                    {(oneClickModalProvider === 'google'
-                      ? ['@gmail.com', '@googlemail.com']
-                      : oneClickModalProvider === 'yahoo'
-                      ? ['@yahoo.com', '@ymail.com', '@sbcglobal.net', '@att.net']
-                      : oneClickModalProvider === 'twitter' || oneClickModalProvider === 'facebook'
-                      ? ['@gmail.com', '@yahoo.com', '@outlook.com', '@icloud.com']
-                      : ['@outlook.com', '@hotmail.com', '@live.com', '@msn.com']
-                    ).map((dom) => (
-                      <button
-                        key={dom}
-                        type="button"
-                        onClick={() => {
-                          const base = oneClickEmail.trim().split('@')[0];
-                          setOneClickEmail(`${base}${dom}`);
-                        }}
-                        className="px-2.5 py-1 rounded-[8px] bg-[#FAF9F5] hover:bg-[#FAF6EA] border border-stone-200 hover:border-[#D4AF37] text-[10px] font-bold text-stone-600 cursor-pointer"
-                      >
-                        {dom}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {oneClickPasswordNeeded && (
-                  <div>
-                    <label className="text-xs font-semibold text-stone-700 block mb-1">
-                      Account Password *
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showOneClickPassword ? 'text' : 'password'}
-                        required
-                        minLength={6}
-                        placeholder="Enter your password"
-                        value={oneClickPassword}
-                        onChange={(e) => setOneClickPassword(e.target.value)}
-                        className="w-full px-3.5 py-2.5 pr-10 rounded-[12px] bg-[#FAF9F5] border border-stone-300 text-xs focus:outline-none focus:border-[#D4AF37]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowOneClickPassword((prev) => !prev)}
-                        aria-label={showOneClickPassword ? 'Hide password' : 'Show password'}
-                        title={showOneClickPassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 transition-colors cursor-pointer"
-                      >
-                        {showOneClickPassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={oneClickSubmitting}
-                  className={`w-full py-3 rounded-[12px] font-bold text-xs sm:text-sm text-white cursor-pointer transition-opacity disabled:opacity-60 ${
-                    oneClickModalProvider === 'yahoo'
-                      ? 'bg-[#6001D2] hover:bg-[#5001b0]'
-                      : oneClickModalProvider === 'twitter'
-                      ? 'bg-stone-900 hover:bg-stone-800'
-                      : oneClickModalProvider === 'facebook'
-                      ? 'bg-[#1877F2] hover:bg-[#1464cc]'
-                      : 'bg-[#0078D4] hover:bg-[#0064b1]'
-                  }`}
-                >
-                  {oneClickSubmitting
-                    ? 'Signing You In...'
-                    : oneClickModalProvider === 'yahoo'
-                    ? 'Continue in 1 Click with Yahoo Mail →'
-                    : oneClickModalProvider === 'twitter'
-                    ? 'Continue in 1 Click with X →'
-                    : oneClickModalProvider === 'facebook'
-                    ? 'Continue in 1 Click with Facebook →'
-                    : 'Continue in 1 Click with Outlook →'}
-                </button>
-              </form>
-            </div>
-          </div>
-        )}
       </section>
     );
   }

@@ -301,11 +301,11 @@ export const AppointmentModal: React.FC<AppointmentModalProps> = ({
                 <Video className="w-5 h-5 shrink-0 mt-0.5 text-[#B8860B]" />
                 <div>
                   <p className="text-xs font-semibold text-[#1C1917]">
-                    100% Telehealth Video Visit (No In-Person Visits Needed)
+                    100% Online Telehealth Visit (No In-Person Medical Visits)
                   </p>
                   <p className="text-[11px] text-[#78716C] mt-0.5">
-                    Available Anywhere Across Texas for Children, Teens &amp; Adults · Automatic HIPAA
-                    Video Link Provisioning
+                    Everything is completed 100% online across Texas for Children, Teens &amp; Adults ·
+                    Automatic HIPAA Video Link Provisioning
                   </p>
                 </div>
               </div>

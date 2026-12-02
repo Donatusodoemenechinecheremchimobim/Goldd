@@ -76,7 +76,7 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({ onNavigate, onOpenBo
                         100% Telehealth Care for Everyone — Children, Teens &amp; Adults
                       </p>
                       <p className="text-[11px] text-[#44403C] mt-0.5 leading-relaxed">
-                        Our practice currently operates 100% via telehealth (no in-person visits). We provide virtual psychiatric care for children, adolescents, and adults across Texas.
+                        Our practice operates 100% online via telehealth — no in-person medical visits; everything is completed securely online for children, adolescents, and adults across Texas.
                       </p>
                     </div>
                   </div>

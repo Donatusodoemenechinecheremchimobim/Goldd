@@ -20,114 +20,148 @@ export const SmoothScrollEngine: React.FC<SmoothScrollEngineProps> = ({ pageKey 
     restDelta: 0.001,
   });
 
-  // 1. Initialize Lenis smooth inertia scrolling across the site
+  // 1. Initialize Lenis smooth inertia scrolling on fine-pointer (desktop) devices
   useEffect(() => {
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (typeof window === 'undefined') return;
 
-    if (prefersReducedMotion) return;
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const isCoarsePointer = window.matchMedia?.('(pointer: coarse)')?.matches;
 
-    const lenis = new Lenis({
-      lerp: 0.095,
-      smoothWheel: true,
-      wheelMultiplier: 0.95,
-      prevent: (node) =>
-        Boolean(
-          node.closest(
-            '[role="dialog"], [data-lenis-prevent], .overflow-y-auto, .overflow-auto, textarea, select'
-          )
-        ),
-    });
+    if (prefersReducedMotion || isCoarsePointer) return;
 
-    (window as Window & { __lenis?: Lenis }).__lenis = lenis;
-
+    let lenis: Lenis | null = null;
     let rafId = 0;
-    const raf = (time: number) => {
-      lenis.raf(time);
+
+    try {
+      lenis = new Lenis({
+        lerp: 0.095,
+        smoothWheel: true,
+        wheelMultiplier: 0.95,
+        prevent: (node) =>
+          Boolean(
+            node?.closest?.(
+              '[role="dialog"], [data-lenis-prevent], .overflow-y-auto, .overflow-auto, textarea, select'
+            )
+          ),
+      });
+
+      (window as Window & { __lenis?: Lenis }).__lenis = lenis;
+
+      const raf = (time: number) => {
+        lenis?.raf(time);
+        rafId = window.requestAnimationFrame(raf);
+      };
       rafId = window.requestAnimationFrame(raf);
-    };
-    rafId = window.requestAnimationFrame(raf);
+    } catch (err) {
+      console.warn('Smooth scroll disabled, using native scrolling:', err);
+    }
 
     return () => {
-      window.cancelAnimationFrame(rafId);
-      lenis.destroy();
+      if (rafId) window.cancelAnimationFrame(rafId);
+      try {
+        lenis?.destroy();
+      } catch {
+        // ignore cleanup error
+      }
       delete (window as Window & { __lenis?: Lenis }).__lenis;
     };
   }, []);
 
   // 2. Smooth reset to top & attach GPU BlurFade scroll reveals on every page navigation
   useEffect(() => {
-    const winWithLenis = window as Window & { __lenis?: Lenis };
-    if (winWithLenis.__lenis) {
-      winWithLenis.__lenis.scrollTo(0, { immediate: true });
-    } else {
-      window.scrollTo({ top: 0, behavior: 'auto' });
+    if (typeof window === 'undefined') return;
+
+    try {
+      const winWithLenis = window as Window & { __lenis?: Lenis };
+      if (winWithLenis.__lenis) {
+        winWithLenis.__lenis.scrollTo(0, { immediate: true });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    } catch {
+      // ignore scroll reset error
     }
 
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    if (prefersReducedMotion || pageKey.startsWith('portal')) {
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if (prefersReducedMotion || pageKey.startsWith('portal') || typeof IntersectionObserver === 'undefined') {
       return;
     }
 
     const mainEl = document.querySelector('main');
     if (!mainEl) return;
 
-    const sections = Array.from(mainEl.querySelectorAll('section'));
-    // Keep the initial hero section immediately visible; smoothly reveal all sections & grids below the fold
-    const heroSection = sections[0] || null;
-    const gridCards = Array.from(
-      mainEl.querySelectorAll('.grid > div, .grid > button')
-    ).filter((el) => {
-      if (heroSection && heroSection.contains(el)) return false;
-      if (el.closest('[role="dialog"]')) return false;
-      return true;
-    });
-
-    const belowFoldSections = sections.slice(1);
-    const allTargets = Array.from(new Set([...belowFoldSections, ...gridCards]));
     const tracked: HTMLElement[] = [];
+    let observer: IntersectionObserver | null = null;
+    let safetyTimer = 0;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const target = entry.target as HTMLElement;
-            target.classList.add('gmp-scroll-revealed');
-            target.classList.remove('gmp-scroll-pending');
-            observer.unobserve(target);
+    try {
+      const sections = Array.from(mainEl.querySelectorAll('section'));
+      const heroSection = sections[0] || null;
+      const gridCards = Array.from(
+        mainEl.querySelectorAll('.grid > div, .grid > button')
+      ).filter((el) => {
+        if (heroSection && heroSection.contains(el)) return false;
+        if (el.closest('[role="dialog"]')) return false;
+        return true;
+      });
+
+      const belowFoldSections = sections.slice(1);
+      const allTargets = Array.from(new Set([...belowFoldSections, ...gridCards]));
+
+      observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              const target = entry.target as HTMLElement;
+              target.classList.add('gmp-scroll-revealed');
+              target.classList.remove('gmp-scroll-pending');
+              observer?.unobserve(target);
+            }
+          });
+        },
+        {
+          threshold: 0.01,
+          rootMargin: '0px 0px 40px 0px',
+        }
+      );
+
+      allTargets.forEach((el, idx) => {
+        const htmlEl = el as HTMLElement;
+        const isCard = htmlEl.tagName !== 'SECTION';
+        const rect = htmlEl.getBoundingClientRect();
+        if (rect.top < window.innerHeight * 0.98) {
+          htmlEl.classList.add('gmp-scroll-revealed');
+          htmlEl.classList.remove('gmp-scroll-pending');
+        } else {
+          if (isCard) {
+            htmlEl.style.transitionDelay = `${(idx % 4) * 60}ms`;
+          }
+          htmlEl.classList.add('gmp-scroll-pending');
+          htmlEl.classList.remove('gmp-scroll-revealed');
+          observer?.observe(htmlEl);
+          tracked.push(htmlEl);
+        }
+      });
+
+      safetyTimer = window.setTimeout(() => {
+        tracked.forEach((el) => {
+          const rect = el.getBoundingClientRect();
+          if (rect.top < window.innerHeight * 1.15) {
+            el.classList.add('gmp-scroll-revealed');
+            el.classList.remove('gmp-scroll-pending');
           }
         });
-      },
-      {
-        threshold: 0.01,
-        rootMargin: '0px 0px -20px 0px',
-      }
-    );
-
-    allTargets.forEach((el, idx) => {
-      const htmlEl = el as HTMLElement;
-      const isCard = htmlEl.tagName !== 'SECTION';
-      const rect = htmlEl.getBoundingClientRect();
-      if (rect.top < window.innerHeight * 0.96) {
-        htmlEl.classList.add('gmp-scroll-revealed');
-        htmlEl.classList.remove('gmp-scroll-pending');
-      } else {
-        if (isCard) {
-          htmlEl.style.transitionDelay = `${(idx % 4) * 70}ms`;
-        }
-        htmlEl.classList.add('gmp-scroll-pending');
-        htmlEl.classList.remove('gmp-scroll-revealed');
-        observer.observe(htmlEl);
-        tracked.push(htmlEl);
-      }
-    });
+      }, 1500);
+    } catch {
+      tracked.forEach((el) => {
+        el.classList.remove('gmp-scroll-pending');
+        el.classList.add('gmp-scroll-revealed');
+      });
+    }
 
     return () => {
-      observer.disconnect();
+      if (safetyTimer) window.clearTimeout(safetyTimer);
+      observer?.disconnect();
       tracked.forEach((el) => {
         el.classList.remove('gmp-scroll-pending');
         el.style.transitionDelay = '';
