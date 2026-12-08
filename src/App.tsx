@@ -122,13 +122,20 @@ export default function App() {
   const [currentPage, setCurrentPage] = useState<string>('home');
   const [currentParam, setCurrentParam] = useState<string | undefined>('adhd');
   const [bookingModalOpen, setBookingModalOpen] = useState<boolean>(false);
-  const [prefillCondition, setPrefillCondition] = useState<string | undefined>();
+  const [previousHashBeforeBooking, setPreviousHashBeforeBooking] = useState<string>('');
 
   // Parse and strictly whitelist URL hash, query parameters (?page=... / ?condition=...), or path on load
   useEffect(() => {
     const syncRouteFromLocation = () => {
       const rawHash = window.location.hash.replace('#', '').split('?')[0].split('&')[0];
       const cleanHash = rawHash.replace(/[^a-zA-Z0-9/-]/g, '');
+
+      if (cleanHash === 'book') {
+        setBookingModalOpen(true);
+        return;
+      }
+
+      setBookingModalOpen(false);
 
       if (cleanHash) {
         if (cleanHash.startsWith('condition/')) {
@@ -150,6 +157,11 @@ export default function App() {
       const queryPage = (searchParams.get('page') || '').replace(/[^a-zA-Z0-9-]/g, '');
       const authMode = searchParams.get('mode') || '';
       const oobCode = searchParams.get('oobCode') || '';
+
+      if (queryPage === 'book') {
+        setBookingModalOpen(true);
+        return;
+      }
 
       if (
         oobCode ||
@@ -177,6 +189,10 @@ export default function App() {
 
       // Check clean pathname fallback (e.g., /about or /condition/adhd)
       const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '').replace(/[^a-zA-Z0-9/-]/g, '');
+      if (cleanPath === 'book') {
+        setBookingModalOpen(true);
+        return;
+      }
       if (cleanPath.startsWith('condition/')) {
         const conditionId = cleanPath.replace('condition/', '');
         if (conditionsData.some((c) => c.id === conditionId)) {
@@ -246,6 +262,7 @@ export default function App() {
   }, [currentPage, currentParam]);
 
   const handleNavigate = (page: string, param?: string) => {
+    setBookingModalOpen(false);
     setCurrentPage(page);
     setCurrentParam(param);
 
@@ -276,9 +293,20 @@ export default function App() {
     setPrivacyBannerAck(true);
   };
 
-  const handleOpenBooking = (conditionName?: string) => {
-    setPrefillCondition(conditionName);
+  const handleOpenBooking = (_conditionName?: string) => {
+    const existingHash = window.location.hash;
+    if (existingHash !== '#book') {
+      setPreviousHashBeforeBooking(existingHash);
+      window.location.hash = 'book';
+    }
     setBookingModalOpen(true);
+  };
+
+  const handleCloseBooking = () => {
+    setBookingModalOpen(false);
+    if (window.location.hash === '#book') {
+      window.location.hash = previousHashBeforeBooking.replace(/^#/, '');
+    }
   };
 
   return (
@@ -426,12 +454,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Interactive Appointment Booking Modal */}
+      {/* Full-Screen Tebra Online Appointment Scheduler */}
       <AppointmentModal
         isOpen={bookingModalOpen}
-        onClose={() => setBookingModalOpen(false)}
-        prefillCondition={prefillCondition}
-        onNavigateToPortal={() => handleNavigate('portal')}
+        onClose={handleCloseBooking}
       />
       </div>
     </MotionConfig>
