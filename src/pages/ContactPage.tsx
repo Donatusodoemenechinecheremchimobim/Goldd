@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Phone, Mail, MapPin, Clock, Calendar, CheckCircle2, Shield, Send } from 'lucide-react';
+import { Phone, Mail, MapPin, Clock, Calendar, CheckCircle2, Shield, Send, ExternalLink } from 'lucide-react';
+import { TEBRA_BOOKING_URL } from '../components/AppointmentModal';
 
 interface ContactPageProps {
   onOpenBooking: () => void;
@@ -104,14 +105,23 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onOpenBooking }) => {
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-stone-100">
+              <div className="pt-2 border-t border-stone-100 space-y-2.5">
                 <button
                   onClick={onOpenBooking}
                   className="w-full py-3.5 rounded-full font-bold text-xs sm:text-sm text-[#1C1917] bg-gold-gradient hover:shadow-[0_4px_16px_rgba(212,175,55,0.35)] transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs"
                 >
                   <Calendar className="w-4 h-4 text-[#1C1917]" />
-                  <span>Ready to Book an Appointment?</span>
+                  <span>Book Online Appointment</span>
                 </button>
+                <a
+                  href={TEBRA_BOOKING_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2.5 px-4 rounded-full font-semibold text-xs text-[#9E7206] border border-[#D4AF37]/50 hover:bg-[#FAF6EA] transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <span>Open Tebra Scheduler in New Tab</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
               </div>
             </div>
 

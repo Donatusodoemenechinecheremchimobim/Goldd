@@ -1458,7 +1458,7 @@ async function startServer() {
     );
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://*.firebaseapp.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://api.fontshare.com; font-src 'self' https://fonts.gstatic.com https://cdn.fontshare.com data:; img-src 'self' https: data: blob:; connect-src 'self' https: wss:; frame-ancestors 'self' https://*.google.com https://*.googleusercontent.com https://*.run.app; object-src 'none'; base-uri 'self';"
+      "default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://*.firebaseapp.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://api.fontshare.com; font-src 'self' https://fonts.gstatic.com https://cdn.fontshare.com data:; img-src 'self' https: data: blob:; connect-src 'self' https: wss:; frame-src 'self' https://d2oe0ra32qx05a.cloudfront.net https://*.patientpop.com https://*.tebra.com https://*.kareo.com https:; frame-ancestors 'self' https://*.google.com https://*.googleusercontent.com https://*.run.app; object-src 'none'; base-uri 'self';"
     );
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
 

@@ -1,8 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { X, Calendar, CheckCircle2, Video, Shield, ShieldCheck, AlertCircle } from 'lucide-react';
+import {
+  X,
+  Calendar,
+  CheckCircle2,
+  Video,
+  Shield,
+  ShieldCheck,
+  AlertCircle,
+  ExternalLink,
+  Loader2,
+} from 'lucide-react';
 import { conditionsData } from '../data/conditions';
 import {
-   AppointmentFormData,
+  AppointmentFormData,
   ProviderUnavailableDateRecord,
 } from '../types';
 import { auth } from '../lib/firebase';
@@ -12,6 +22,9 @@ import {
   fetchProviderUnavailableDates,
   evaluateDateAndWindowAvailability,
 } from '../services/clinicalAutomation';
+
+export const TEBRA_BOOKING_URL =
+  'https://d2oe0ra32qx05a.cloudfront.net/?practiceKey=k_1_117645';
 
 interface AppointmentModalProps {
   isOpen: boolean;
@@ -39,6 +52,9 @@ export const AppointmentModal: React.FC<AppointmentModalProps> = ({
   prefillCondition,
   onNavigateToPortal,
 }) => {
+  const [bookingMode, setBookingMode] = useState<'tebra' | 'portal'>('tebra');
+  const [iframeLoaded, setIframeLoaded] = useState<boolean>(false);
+
   const [formData, setFormData] = useState<AppointmentFormData>({
     fullName: '',
     email: '',
@@ -78,9 +94,13 @@ export const AppointmentModal: React.FC<AppointmentModalProps> = ({
   }, [prefillCondition]);
 
   useEffect(() => {
-    if (isOpen) {
-      fetchProviderUnavailableDates().then((list) => setUnavailableDates(list));
-    }
+    if (!isOpen) return;
+
+    setBookingMode('tebra');
+    setIframeLoaded(false);
+
+    fetchProviderUnavailableDates().then((list) => setUnavailableDates(list));
+
     if (auth.currentUser) {
       setFormData((prev) => ({
         ...prev,
@@ -88,7 +108,27 @@ export const AppointmentModal: React.FC<AppointmentModalProps> = ({
         fullName: prev.fullName || auth.currentUser?.displayName || '',
       }));
     }
-  }, [isOpen]);
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    const loadSafetyTimer = window.setTimeout(() => {
+      setIframeLoaded(true);
+    }, 6000);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+      window.clearTimeout(loadSafetyTimer);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -187,18 +227,163 @@ export const AppointmentModal: React.FC<AppointmentModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="relative w-full max-w-xl max-h-[92vh] overflow-y-auto bg-white border border-stone-200 rounded-3xl shadow-2xl p-6 sm:p-8 text-[#1C1917]">
-        {/* Close Button */}
-        <button
-          onClick={resetAndClose}
-          className="absolute top-5 right-5 p-2 rounded-full text-[#78716C] hover:text-[#1C1917] hover:bg-stone-100 transition-colors cursor-pointer"
-          aria-label="Close booking modal"
-        >
-          <X className="w-5 h-5" />
-        </button>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Schedule Telehealth Appointment"
+      data-lenis-prevent
+      onClick={(e) => {
+        if (e.target === e.currentTarget) resetAndClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/65 backdrop-blur-xs animate-in fade-in duration-200"
+    >
+      <div
+        className={`relative w-full ${
+          bookingMode === 'tebra' ? 'max-w-4xl' : 'max-w-xl'
+        } max-h-[94vh] flex flex-col overflow-hidden bg-white border border-stone-200 rounded-2xl sm:rounded-3xl shadow-2xl text-[#1C1917] transition-[max-width] duration-200`}
+      >
+        {/* Top Modal Header */}
+        <div className="shrink-0 bg-[#0A0A0A] text-white px-4 sm:px-6 py-4 border-b border-[#D4AF37]/30">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 space-y-1">
+              <h2 className="text-lg sm:text-xl font-serif font-bold text-white leading-tight">
+                Schedule Your Telehealth Appointment
+              </h2>
+              <p className="text-xs text-stone-300 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span>Brenda Hobyani, PMHNP-BC</span>
+                <span aria-hidden="true" className="text-[#D4AF37]">·</span>
+                <span>100% Online Across Texas</span>
+                {prefillCondition && (
+                  <>
+                    <span aria-hidden="true" className="text-[#D4AF37]">·</span>
+                    <span className="text-[#F3E5AB] truncate max-w-[240px] sm:max-w-[320px]">
+                      {prefillCondition}
+                    </span>
+                  </>
+                )}
+              </p>
+            </div>
 
-        {submitted ? (
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href={TEBRA_BOOKING_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-[#F3E5AB] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+                title="Open Tebra scheduler in a new tab"
+              >
+                <span className="hidden sm:inline">Open Full Screen</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+
+              <button
+                type="button"
+                onClick={resetAndClose}
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-stone-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]"
+                aria-label="Close booking modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Segmented Booking View Switcher */}
+          <div className="mt-3.5 flex items-center justify-between gap-3 flex-wrap">
+            <div
+              role="tablist"
+              aria-label="Booking options"
+              className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/10 border border-white/10"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={bookingMode === 'tebra'}
+                onClick={() => setBookingMode('tebra')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  bookingMode === 'tebra'
+                    ? 'bg-gold-gradient text-[#1C1917] shadow-xs'
+                    : 'text-stone-300 hover:text-white'
+                }`}
+              >
+                Live Online Scheduler
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={bookingMode === 'portal'}
+                onClick={() => setBookingMode('portal')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  bookingMode === 'portal'
+                    ? 'bg-gold-gradient text-[#1C1917] shadow-xs'
+                    : 'text-stone-300 hover:text-white'
+                }`}
+              >
+                Portal Request Form
+              </button>
+            </div>
+
+            {onNavigateToPortal && (
+              <button
+                type="button"
+                onClick={() => {
+                  resetAndClose();
+                  onNavigateToPortal();
+                }}
+                className="text-xs font-medium text-[#F3E5AB] hover:text-white transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer py-1.5"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Existing Patient Portal</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Body Content */}
+        {bookingMode === 'tebra' ? (
+          <div className="flex-1 flex flex-col min-h-0 bg-white">
+            <div className="relative flex-1 w-full h-[68vh] sm:h-[74vh] min-h-[480px] bg-[#FAF9F5]">
+              {!iframeLoaded && (
+                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#FAF9F5] text-center px-6">
+                  <Loader2 className="w-7 h-7 text-[#9E7206] animate-spin" />
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-[#1C1917]">
+                      Loading Live Tebra Appointment Calendar
+                    </p>
+                    <p className="text-xs text-[#78716C]">
+                      Connecting to Golden Mind Psychiatry PLLC real-time availability
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <iframe
+                src={TEBRA_BOOKING_URL}
+                title="Golden Mind Psychiatry PLLC Online Appointment Scheduler"
+                onLoad={() => setIframeLoaded(true)}
+                className="w-full h-full border-0 bg-white"
+                allow="geolocation; clipboard-write"
+              />
+            </div>
+
+            <div className="shrink-0 px-4 sm:px-6 py-3 bg-[#FAF9F5] border-t border-stone-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#57534E]">
+              <div className="flex items-center gap-2">
+                <Shield className="w-3.5 h-3.5 text-[#9E7206] shrink-0" />
+                <span>HIPAA-Encrypted Online Scheduling · Real-Time Availability</span>
+              </div>
+              <a
+                href={TEBRA_BOOKING_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-[#9E7206] hover:text-[#785404] underline underline-offset-2 whitespace-nowrap shrink-0"
+              >
+                <span>Having trouble viewing? Open scheduler directly</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto p-5 sm:p-7">
+            {submitted ? (
           <div className="text-center py-6 space-y-4">
             <div className="w-16 h-16 mx-auto rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
               <CheckCircle2 className="w-8 h-8" />
@@ -668,6 +853,8 @@ export const AppointmentModal: React.FC<AppointmentModalProps> = ({
               </div>
             </div>
           </form>
+        )}
+          </div>
         )}
       </div>
     </div>
